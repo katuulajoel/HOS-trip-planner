@@ -31,7 +31,7 @@ const decodePolyline = (str, precision = 5) => {
     const deltaLon = result & 1 ? ~(result >> 1) : result >> 1;
     lon += deltaLon;
 
-    coordinates.push([lon / factor, lat / factor]);
+    coordinates.push([lat / factor, lon / factor]);
   }
   return coordinates;
 };
@@ -62,7 +62,7 @@ const MapTab = ({ plan }) => {
     map.on("load", () => {
       const coords = [];
       withGeometry.forEach((seg, idx) => {
-        const decoded = decodePolyline(seg.geometry);
+        const decoded = decodePolyline(seg.geometry).map(([lat, lon]) => [lon, lat]); // GeoJSON expects [lon, lat]
         coords.push(...decoded);
         map.addSource(`route-${idx}`, {
           type: "geojson",
