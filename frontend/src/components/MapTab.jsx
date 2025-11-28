@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import PropTypes from "prop-types";
 
 const decodePolyline = (str, precision = 5) => {
-  // Minimal polyline decoder (returns [lat, lon])
+  // Minimal polyline decoder (returns [lon, lat])
   let index = 0;
   const coordinates = [];
   let lat = 0;
@@ -31,7 +31,7 @@ const decodePolyline = (str, precision = 5) => {
     const deltaLon = result & 1 ? ~(result >> 1) : result >> 1;
     lon += deltaLon;
 
-    coordinates.push([lat / factor, lon / factor]);
+    coordinates.push([lon / factor, lat / factor]);
   }
   return coordinates;
 };
@@ -62,7 +62,7 @@ const MapTab = ({ plan }) => {
     map.on("load", () => {
       const coords = [];
       withGeometry.forEach((seg, idx) => {
-        const decoded = decodePolyline(seg.geometry).map(([lat, lon]) => [lon, lat]); // GeoJSON expects [lon, lat]
+        const decoded = decodePolyline(seg.geometry); // already [lon, lat]
         coords.push(...decoded);
         map.addSource(`route-${idx}`, {
           type: "geojson",

@@ -9,12 +9,12 @@ HOURS_PER_SECOND = 1 / 3600
 
 
 def _encode_polyline(coords: List[Tuple[float, float]], precision: int = 5) -> str:
-    """Encode a list of (lat, lon) pairs into a polyline string."""
+    """Encode a list of (lon, lat) pairs into a polyline string."""
     factor = 10**precision
     output = []
     prev_lat = 0
     prev_lon = 0
-    for lat, lon in coords:
+    for lon, lat in coords:
         lat = int(round(lat * factor))
         lon = int(round(lon * factor))
         d_lat = lat - prev_lat
@@ -39,12 +39,12 @@ def _geocode_mapbox(query: str, token: str) -> Tuple[float, float]:
     if not features:
         raise ValueError(f"No geocode result for {query}")
     lon, lat = features[0]["center"]
-    return lat, lon
+    return lon, lat  # return (lon, lat)
 
 
 def _directions_mapbox(coords: List[Tuple[float, float]], token: str) -> Dict[str, Any]:
     # Mapbox expects lon,lat pairs separated by semicolons
-    coord_str = ";".join([f"{lon},{lat}" for lat, lon in coords])
+    coord_str = ";".join([f"{lon},{lat}" for lon, lat in coords])
     url = f"https://api.mapbox.com/directions/v5/mapbox/driving/{coord_str}"
     resp = requests.get(
         url,
@@ -107,9 +107,9 @@ def compute_route(current_location: str, pickup_location: str, dropoff_location:
                 "segments": segments,
                 "total_distance_miles": total_distance,
                 "waypoints": [
-                    {"label": "Start", "lat": current_coords[0], "lon": current_coords[1]},
-                    {"label": "Pickup", "lat": pickup_coords[0], "lon": pickup_coords[1]},
-                    {"label": "Dropoff", "lat": dropoff_coords[0], "lon": dropoff_coords[1]},
+                    {"label": "Start", "lat": current_coords[1], "lon": current_coords[0]},
+                    {"label": "Pickup", "lat": pickup_coords[1], "lon": pickup_coords[0]},
+                    {"label": "Dropoff", "lat": dropoff_coords[1], "lon": dropoff_coords[0]},
                 ],
             }
         except Exception:
@@ -122,7 +122,7 @@ def compute_route(current_location: str, pickup_location: str, dropoff_location:
         random.seed(seed)
         lat = 25 + random.random() * 24  # 25..49
         lon = -124 + random.random() * 57  # -124..-67
-        return (lat, lon)
+        return (lon, lat)
 
     leg1_miles = _mock_leg_distance(current_location + pickup_location, 300, 900)
     leg2_miles = _mock_leg_distance(pickup_location + dropoff_location, 400, 1100)
@@ -159,8 +159,8 @@ def compute_route(current_location: str, pickup_location: str, dropoff_location:
         "segments": segments,
         "total_distance_miles": leg1_miles + leg2_miles,
         "waypoints": [
-            {"label": "Start", "lat": start_coord[0], "lon": start_coord[1]},
-            {"label": "Pickup", "lat": pickup_coord[0], "lon": pickup_coord[1]},
-            {"label": "Dropoff", "lat": dropoff_coord[0], "lon": dropoff_coord[1]},
+            {"label": "Start", "lat": start_coord[1], "lon": start_coord[0]},
+            {"label": "Pickup", "lat": pickup_coord[1], "lon": pickup_coord[0]},
+            {"label": "Dropoff", "lat": dropoff_coord[1], "lon": dropoff_coord[0]},
         ],
     }
