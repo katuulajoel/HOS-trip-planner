@@ -192,6 +192,11 @@ button.primary:disabled {
   color: var(--muted);
 }
 
+.mapbox-container .mapboxgl-ctrl-logo,
+.mapbox-container .mapboxgl-ctrl-attrib {
+  filter: grayscale(1) brightness(0.7);
+}
+
 .status-dot {
   width: 10px;
   height: 10px;
