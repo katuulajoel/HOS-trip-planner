@@ -197,6 +197,24 @@ button.primary:disabled {
   filter: grayscale(1) brightness(0.7);
 }
 
+.suggestions {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  margin-top: 6px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.suggestion-item {
+  padding: 8px 10px;
+  cursor: pointer;
+}
+
+.suggestion-item:hover {
+  background: #0f172a;
+}
+
 .status-dot {
   width: 10px;
   height: 10px;

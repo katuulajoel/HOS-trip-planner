@@ -1,6 +1,6 @@
 import os
 import random
-from typing import Dict, Any, List, Tuple
+from typing import Dict, Any, List, Tuple, Optional
 
 import requests
 
@@ -39,7 +39,7 @@ def _geocode_mapbox(query: str, token: str) -> Tuple[float, float]:
     if not features:
         raise ValueError(f"No geocode result for {query}")
     lon, lat = features[0]["center"]
-    return lon, lat  # return (lon, lat)
+    return lon, lat  # (lon, lat)
 
 
 def _directions_mapbox(coords: List[Tuple[float, float]], token: str) -> Dict[str, Any]:
@@ -63,28 +63,60 @@ def _mock_leg_distance(label_seed: str, minimum: int, maximum: int) -> float:
     return float(random.randint(minimum, maximum))
 
 
-def compute_route(current_location: str, pickup_location: str, dropoff_location: str) -> Dict[str, Any]:
+def _label_and_coords(value: Any) -> Tuple[str, Optional[Tuple[float, float]]]:
+    """Extract a label and optional (lon, lat) tuple from a string or dict."""
+    coords: Optional[Tuple[float, float]] = None
+    if isinstance(value, dict):
+        label = (
+            value.get("label")
+            or value.get("place_name")
+            or value.get("name")
+            or value.get("query")
+            or ""
+        )
+        lat = value.get("lat") or value.get("latitude")
+        lon = value.get("lon") or value.get("longitude")
+        if lat is not None and lon is not None:
+            try:
+                coords = (float(lon), float(lat))
+            except (TypeError, ValueError):
+                coords = None
+    else:
+        label = str(value)
+    return label or "Unknown", coords
+
+
+def compute_route(current_location: Any, pickup_location: Any, dropoff_location: Any) -> Dict[str, Any]:
     """
     Try to compute a real route using Mapbox; if MAPBOX_TOKEN is absent or calls fail,
     return a deterministic mocked route with synthetic geometry.
+    Accepts either raw strings or dicts containing `label` and `lat`/`lon`.
     """
     token = os.environ.get("MAPBOX_TOKEN")
     segments: List[Dict[str, Any]] = []
 
+    cur_label, cur_coords = _label_and_coords(current_location)
+    pick_label, pick_coords = _label_and_coords(pickup_location)
+    drop_label, drop_coords = _label_and_coords(dropoff_location)
+
     if token:
         try:
-            current_coords = _geocode_mapbox(current_location, token)
-            pickup_coords = _geocode_mapbox(pickup_location, token)
-            dropoff_coords = _geocode_mapbox(dropoff_location, token)
+            # If coords are provided, skip geocode; otherwise geocode.
+            if cur_coords is None:
+                cur_coords = _geocode_mapbox(cur_label, token)
+            if pick_coords is None:
+                pick_coords = _geocode_mapbox(pick_label, token)
+            if drop_coords is None:
+                drop_coords = _geocode_mapbox(drop_label, token)
 
-            first_leg = _directions_mapbox([current_coords, pickup_coords], token)
-            second_leg = _directions_mapbox([pickup_coords, dropoff_coords], token)
+            first_leg = _directions_mapbox([cur_coords, pick_coords], token)
+            second_leg = _directions_mapbox([pick_coords, drop_coords], token)
 
             segments.append(
                 {
-                    "from": current_location,
-                    "to": pickup_location,
-                    "label": f"Drive to pickup ({current_location} → {pickup_location})",
+                    "from": cur_label,
+                    "to": pick_label,
+                    "label": f"Drive to pickup ({cur_label} → {pick_label})",
                     "distance_miles": first_leg["distance"] * MILES_PER_METER,
                     "duration_hours": first_leg["duration"] * HOURS_PER_SECOND,
                     "geometry": first_leg.get("geometry"),
@@ -92,9 +124,9 @@ def compute_route(current_location: str, pickup_location: str, dropoff_location:
             )
             segments.append(
                 {
-                    "from": pickup_location,
-                    "to": dropoff_location,
-                    "label": f"Drive to dropoff ({pickup_location} → {dropoff_location})",
+                    "from": pick_label,
+                    "to": drop_label,
+                    "label": f"Drive to dropoff ({pick_label} → {drop_label})",
                     "distance_miles": second_leg["distance"] * MILES_PER_METER,
                     "duration_hours": second_leg["duration"] * HOURS_PER_SECOND,
                     "geometry": second_leg.get("geometry"),
@@ -107,9 +139,9 @@ def compute_route(current_location: str, pickup_location: str, dropoff_location:
                 "segments": segments,
                 "total_distance_miles": total_distance,
                 "waypoints": [
-                    {"label": "Start", "lat": current_coords[1], "lon": current_coords[0]},
-                    {"label": "Pickup", "lat": pickup_coords[1], "lon": pickup_coords[0]},
-                    {"label": "Dropoff", "lat": dropoff_coords[1], "lon": dropoff_coords[0]},
+                    {"label": "Start", "lat": cur_coords[1], "lon": cur_coords[0]},
+                    {"label": "Pickup", "lat": pick_coords[1], "lon": pick_coords[0]},
+                    {"label": "Dropoff", "lat": drop_coords[1], "lon": drop_coords[0]},
                 ],
             }
         except Exception:
@@ -124,21 +156,21 @@ def compute_route(current_location: str, pickup_location: str, dropoff_location:
         lon = -124 + random.random() * 57  # -124..-67
         return (lon, lat)
 
-    leg1_miles = _mock_leg_distance(current_location + pickup_location, 300, 900)
-    leg2_miles = _mock_leg_distance(pickup_location + dropoff_location, 400, 1100)
+    leg1_miles = _mock_leg_distance(cur_label + pick_label, 300, 900)
+    leg2_miles = _mock_leg_distance(pick_label + drop_label, 400, 1100)
     avg_speed_mph = 55.0
 
-    start_coord = pseudo_coord(current_location)
-    pickup_coord = pseudo_coord(pickup_location)
-    dropoff_coord = pseudo_coord(dropoff_location)
+    start_coord = cur_coords or pseudo_coord(cur_label)
+    pickup_coord = pick_coords or pseudo_coord(pick_label)
+    dropoff_coord = drop_coords or pseudo_coord(drop_label)
     geom1 = _encode_polyline([start_coord, pickup_coord])
     geom2 = _encode_polyline([pickup_coord, dropoff_coord])
 
     segments.append(
         {
-            "from": current_location,
-            "to": pickup_location,
-            "label": f"Drive to pickup ({current_location} → {pickup_location})",
+            "from": cur_label,
+            "to": pick_label,
+            "label": f"Drive to pickup ({cur_label} → {pick_label})",
             "distance_miles": float(leg1_miles),
             "duration_hours": float(leg1_miles / avg_speed_mph),
             "geometry": geom1,
@@ -146,9 +178,9 @@ def compute_route(current_location: str, pickup_location: str, dropoff_location:
     )
     segments.append(
         {
-            "from": pickup_location,
-            "to": dropoff_location,
-            "label": f"Drive to dropoff ({pickup_location} → {dropoff_location})",
+            "from": pick_label,
+            "to": drop_label,
+            "label": f"Drive to dropoff ({pick_label} → {drop_label})",
             "distance_miles": float(leg2_miles),
             "duration_hours": float(leg2_miles / avg_speed_mph),
             "geometry": geom2,
