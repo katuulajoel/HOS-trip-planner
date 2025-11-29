@@ -15,6 +15,10 @@ function App() {
 
   const handleSubmit = async (payload) => {
     setError("");
+    if (payload.cycle_hours_used >= 70) {
+      setError("Cycle hours used must be below 70 to plan a legal trip.");
+      return;
+    }
     setLoading(true);
     try {
       const res = await axios.post(`${API_BASE}/api/plan_trip/`, payload);

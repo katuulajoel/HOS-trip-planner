@@ -55,8 +55,13 @@ def plan_trip(request):
     dropoff_location = request.data["dropoff_location"]
     start_time = _parse_datetime(request.data["start_time_iso"])
     cycle_hours_used = float(request.data["cycle_hours_used"])
+    if cycle_hours_used >= 70:
+        return Response({"errors": ["No cycle hours remaining (70/8 reached). Enter a lower value."]},
+                        status=status.HTTP_400_BAD_REQUEST)
 
     route_data = compute_route(current_location, pickup_location, dropoff_location)
+    # Debug: ensure we got both legs (uncomment to inspect)
+    # import logging; logging.warning("Route segments: %s", route_data.get("segments"))
     route_segments = [
         RouteSegment(
             label=segment["label"],
